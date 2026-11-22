@@ -56,6 +56,10 @@ Request &get_request(auto &requests, auto &account) {
   return *(*iter).second;
 }
 
+auto create_rest(auto &gateway, auto &context, auto &stream_id, auto &shared) {
+  return std::make_unique<Rest>(gateway, context, ++stream_id, shared);
+}
+
 template <typename R>
 R create_order_entry(auto &gateway, auto &context, auto &stream_id, auto &accounts, auto &shared, auto &requests) {
   using result_type = std::remove_cvref_t<R>;
@@ -102,8 +106,8 @@ uint8_t Controller::parse_api(Settings const &settings) {
 }
 
 Controller::Controller(server::Dispatcher &dispatcher, Settings const &settings, Config const &config, io::Context &context)
-    : dispatcher_{dispatcher}, accounts_{create_accounts<decltype(accounts_)>(config)}, context_{context}, shared_{dispatcher, settings},
-      requests_{create_requests<decltype(requests_)>(config, shared_)}, rest_{*this, context_, ++stream_id_, shared_},
+    : dispatcher_{dispatcher}, context_{context}, shared_{dispatcher, settings}, accounts_{create_accounts<decltype(accounts_)>(config)},
+      requests_{create_requests<decltype(requests_)>(config, shared_)}, rest_{create_rest(*this, context_, stream_id_, shared_)},
       order_entry_{create_order_entry<decltype(order_entry_)>(*this, context_, stream_id_, accounts_, shared_, requests_)},
       drop_copy_{create_drop_copy<decltype(drop_copy_)>(*this, context_, stream_id_, accounts_, shared_, requests_)} {
 }
@@ -221,7 +225,7 @@ void Controller::operator()(Trace<SymbolsUpdate> const &event) {
   auto [size, start_from] = shared_.symbols(symbols_update.symbols);
   ensure_symbol_slices(trace_info, size);
   for (auto &iter : market_data_) {
-    (*iter).subscribe(start_from);
+    dynamic_cast<server::MarketDataStream &>(*iter).subscribe(start_from);
   }
 }
 
@@ -230,10 +234,10 @@ void Controller::operator()(Trace<SymbolsUpdate> const &event) {
 void Controller::ensure_symbol_slices(TraceInfo const &trace_info, size_t size) {
   while (std::size(market_data_) < size) {
     log::debug("Create market-data (user-stream)"sv);
-    auto market_data = std::make_unique<MarketData>(*this, context_, ++stream_id_, shared_, std::size(market_data_));
+    auto obj = std::make_unique<MarketData>(*this, context_, ++stream_id_, shared_, std::size(market_data_));
     Start start;
-    create_trace_and_dispatch(*market_data, trace_info, start);
-    market_data_.emplace_back(std::move(market_data));
+    create_trace_and_dispatch(dynamic_cast<server::Stream &>(*obj), trace_info, start);
+    market_data_.emplace_back(std::move(obj));
   }
 }
 
@@ -244,8 +248,14 @@ void Controller::dispatch(Args &&...args) {
 
 template <typename... Args>
 void Controller::dispatch_helper(auto &self, Args &&...args) {
-  auto helper = [&](auto &target) { target(std::forward<Args>(args)...); };
-  helper(self.rest_);
+  auto helper = [&](auto &target) {
+    if constexpr (std::is_const_v<decltype(self)>) {
+      dynamic_cast<server::Stream const &>(target)(std::forward<Args>(args)...);
+    } else {
+      dynamic_cast<server::Stream &>(target)(std::forward<Args>(args)...);
+    }
+  };
+  helper(*self.rest_);
   for (auto &[_, item] : self.order_entry_) {
     helper(*item);
   }
@@ -264,7 +274,7 @@ Res Controller::dispatch_order_action(Trace<T> const &event, Args &&...args) {
   if (iter == std::end(drop_copy_)) [[unlikely]] {
     throw RuntimeError{R"(Unknown account="{}")"sv, value.account};
   }
-  return (*(*iter).second)(event, args...);
+  return dynamic_cast<server::OrderActionStream &>(*(*iter).second)(event, args...);
 }
 
 }  // namespace gateway
