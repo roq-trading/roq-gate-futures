@@ -100,8 +100,8 @@ OrderStatus get_order_status(protocol::json::FinishAs finish_as, protocol::json:
 // === IMPLEMENTATION ===
 
 DropCopy::DropCopy(Handler &handler, io::Context &context, uint16_t stream_id, Account &account, Shared &shared, Request &request)
-    : handler_{handler}, stream_id_{stream_id}, name_{create_name(stream_id_)}, connection_{create_connection(*this, shared.settings, context, shared)},
-      decode_buffer_{shared.settings.misc.decode_buffer_size, MAX_DECODE_BUFFER_DEPTH},
+    : server::OrderActionStream{stream_id}, handler_{handler}, name_{create_name(stream_id)},
+      connection_{create_connection(*this, shared.settings, context, shared)}, decode_buffer_{shared.settings.misc.decode_buffer_size, MAX_DECODE_BUFFER_DEPTH},
       counter_{
           .disconnect = create_metrics(shared.settings, name_, "disconnect"sv),
       },
@@ -148,25 +148,26 @@ void DropCopy::operator()(metrics::Writer &writer) const {
 
 void DropCopy::operator()(Trace<ConnectionStatus> const &event, std::string_view const &reason) {
   auto &[trace_info, connection_status] = event;
-  connection_status_ = connection_status;
-  auto stream_status = StreamStatus{
-      .stream_id = stream_id_,
-      .account = account_.name,
-      .supports = SUPPORTS,
-      .transport = Transport::TCP,
-      .protocol = Protocol::WS,
-      .encoding = {Encoding::JSON},
-      .priority = Priority::PRIMARY,
-      .connection_status = connection_status_,
-      .reason = reason,
-      .interface = (*connection_).get_interface(),
-      .proxy = (*connection_).get_proxy(),
-      .peer = (*connection_).get_current_peer(),
-      .authority = (*connection_).get_current_authority(),
-      .path = (*connection_).get_current_path(),
-  };
-  log::info("stream_status={}"sv, stream_status);
-  create_trace_and_dispatch(shared_.dispatcher, trace_info, stream_status);
+  if (update(connection_status, reason)) {
+    auto stream_status = StreamStatus{
+        .stream_id = stream_id(),
+        .account = account_.name,
+        .supports = SUPPORTS,
+        .transport = Transport::TCP,
+        .protocol = Protocol::WS,
+        .encoding = {Encoding::JSON},
+        .priority = Priority::PRIMARY,
+        .connection_status = connection_status,
+        .reason = reason,
+        .interface = (*connection_).get_interface(),
+        .proxy = (*connection_).get_proxy(),
+        .peer = (*connection_).get_current_peer(),
+        .authority = (*connection_).get_current_authority(),
+        .path = (*connection_).get_current_path(),
+    };
+    log::info("stream_status={}"sv, stream_status);
+    create_trace_and_dispatch(shared_.dispatcher, trace_info, stream_status);
+  }
 }
 
 // server::OrderActionStream
@@ -188,7 +189,7 @@ uint16_t DropCopy::operator()(
   auto message = protocol::json::Encoder::order_place(encode_buffer_, event, order, ref_data, request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id_;
+  return stream_id();
 }
 
 uint16_t DropCopy::operator()(
@@ -200,7 +201,7 @@ uint16_t DropCopy::operator()(
   auto message = protocol::json::Encoder::order_amend(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id_;
+  return stream_id();
 }
 
 uint16_t DropCopy::operator()(
@@ -212,7 +213,7 @@ uint16_t DropCopy::operator()(
   auto message = protocol::json::Encoder::order_cancel(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id_;
+  return stream_id();
 }
 
 uint16_t DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
@@ -225,7 +226,7 @@ uint16_t DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_v
   } else {
     log::warn("DEBUG *** NO ORDERS ***"sv);
   }
-  return stream_id_;
+  return stream_id();
 }
 
 // web::socket::Client::Handler
@@ -236,7 +237,7 @@ void DropCopy::operator()(Trace<web::socket::Connected> const &) {
 void DropCopy::operator()(Trace<web::socket::Disconnected> const &event) {
   auto &[trace_info, disconnected] = event;
   ++counter_.disconnect;
-  create_trace_and_dispatch_2(trace_info, ConnectionStatus::DISCONNECTED);
+  publish(trace_info, ConnectionStatus::DISCONNECTED);
   download_.reset();
   logon_timeout_ = {};
   next_ping_ = {};
@@ -245,7 +246,7 @@ void DropCopy::operator()(Trace<web::socket::Disconnected> const &event) {
 
 void DropCopy::operator()(Trace<web::socket::Ready> const &event) {
   auto &[trace_info, ready] = event;
-  create_trace_and_dispatch_2(trace_info, ConnectionStatus::AUTHENTICATING);
+  publish(trace_info, ConnectionStatus::AUTHENTICATING);
   send_login(trace_info);
 }
 
@@ -257,7 +258,7 @@ void DropCopy::operator()(Trace<web::socket::Close> const &event) {
 void DropCopy::operator()(Trace<web::socket::Latency> const &event) {
   auto &[trace_info, latency] = event;
   auto external_latency = ExternalLatency{
-      .stream_id = stream_id_,
+      .stream_id = stream_id(),
       .account = account_.name,
       .latency = latency.sample,
   };
@@ -278,57 +279,56 @@ void DropCopy::operator()(Trace<web::socket::Binary> const &) {
 
 int32_t DropCopy::download(Trace<State> const &event) {
   auto &[trace_info, state] = event;
-  auto publish_downloading = [&]() { create_trace_and_dispatch_2(trace_info, ConnectionStatus::DOWNLOADING, magic_enum::enum_name(state)); };
   switch (state) {
     using enum State;
     case UNDEFINED:
       assert(false);
       break;
     case SUBSCRIBE_BALANCES:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       subscribe_balances(trace_info);
       return 1;
     case GET_BALANCES:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       request_.balances.request(trace_info);
       return 1;
     case SUBSCRIBE_POSITIONS:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       subscribe_positions(trace_info);
       return 1;
     case GET_POSITIONS:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       request_.positions.request(trace_info);
       return 1;
     case SUBSCRIBE_ORDERS:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       subscribe_orders(trace_info);
       return 1;
     case GET_OPEN_ORDERS:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       get_open_orders(trace_info);
       return 1;
     case GET_STALE_ORDERS:
       if (download_stale_orders_counter_) {
-        publish_downloading();
+        publish(trace_info, ConnectionStatus::DOWNLOADING, state);
         return 1;
       } else {
         return 0;
       }
     case SUBSCRIBE_TRADES:
-      publish_downloading();
+      publish(trace_info, ConnectionStatus::DOWNLOADING, state);
       subscribe_trades(trace_info);
       return 1;
     case GET_TRADES:
       if (shared_.settings.download.trades_lookback.count()) {
-        publish_downloading();
+        publish(trace_info, ConnectionStatus::DOWNLOADING, state);
         request_.trades.request(trace_info);
         return 1;
       } else {
         return 0;
       }
     case DONE:
-      create_trace_and_dispatch_2(trace_info, ConnectionStatus::READY);
+      publish(trace_info, ConnectionStatus::READY);
       return 0;
   }
   assert(false);
@@ -400,7 +400,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeBalances> const &event) {
   auto &[trace_info, balances] = event;
   for (auto &item : balances.result) {
     auto funds_update = FundsUpdate{
-        .stream_id = stream_id_,
+        .stream_id = stream_id(),
         .account = account_.name,
         .currency = item.currency,
         .margin_mode = {},  // XXX ???
@@ -433,7 +433,7 @@ void DropCopy::operator()(Trace<protocol::json::TradePositions> const &event) {
     auto long_quantity = std::max<double>(0.0, utils::safe_cast(item.size));
     auto short_quantity = std::max<double>(0.0, utils::safe_cast(-item.size));
     auto position_update = PositionUpdate{
-        .stream_id = stream_id_,
+        .stream_id = stream_id(),
         .account = account_.name,
         .exchange = shared_.settings.exchange,
         .symbol = item.contract,
@@ -452,7 +452,7 @@ void DropCopy::operator()(Trace<protocol::json::TradePositions> const &event) {
 
 void DropCopy::operator()(Trace<protocol::json::TradeOrders> const &event) {
   auto &[trace_info, orders] = event;
-  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id_); };
+  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id()); };
   for (auto &item : orders.result) {
     log::info<2>("item={}"sv, item);
     create_order_update(helper, item, UpdateType::INCREMENTAL);
@@ -490,7 +490,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeTrades> const &event) {
         .profit_loss_amount = profit_loss_amount,
     };
     auto trade_update = TradeUpdate{
-        .stream_id = stream_id_,
+        .stream_id = stream_id(),
         .account = account_.name,
         .order_id = {},
         .exchange = shared_.settings.exchange,
@@ -532,7 +532,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderPlace> const &event) {
         .quantity = NaN,
         .price = NaN,
     };
-    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id_);
+    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id());
   } else if (shared_.settings.oms.allow_unsafe_order_ack) {
     auto &result = order_place.data.result;
     // note! first ack doesn't contain the actual order (probably just validation)
@@ -552,7 +552,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderPlace> const &event) {
             .quantity = NaN,
             .price = NaN,
         };
-        create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id_);
+        create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id());
       };
       create_order_update(helper, result, UpdateType::INCREMENTAL);
     }
@@ -577,7 +577,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderAmend> const &event) {
         .quantity = NaN,
         .price = NaN,
     };
-    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id_);
+    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id());
   } else if (shared_.settings.oms.allow_unsafe_order_ack) {
     auto helper = [&](auto &order_update) {
       auto response = server::oms::Response{
@@ -594,7 +594,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderAmend> const &event) {
           .quantity = NaN,
           .price = NaN,
       };
-      create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id_);
+      create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id());
     };
     create_order_update(helper, order_amend.data.result, UpdateType::INCREMENTAL);
   }
@@ -619,7 +619,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancel> const &event) 
         .quantity = NaN,
         .price = NaN,
     };
-    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id_);
+    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id());
   } else if (shared_.settings.oms.allow_unsafe_order_ack) {
     auto helper = [&](auto &order_update) {
       auto response = server::oms::Response{
@@ -636,7 +636,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancel> const &event) 
           .quantity = NaN,
           .price = NaN,
       };
-      create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id_);
+      create_trace_and_dispatch(shared_.dispatcher, trace_info, response, order_update, stream_id());
     };
     create_order_update(helper, order_cancel.data.result, UpdateType::INCREMENTAL);
   }
@@ -647,7 +647,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancelCP> const &event
   auto &header = order_cancel_cp.header;
   if (header.status != 200) {
     auto cancel_all_orders_ack = CancelAllOrdersAck{
-        .stream_id = stream_id_,
+        .stream_id = stream_id(),
         .account = account_.name,
         .order_id = {},
         .exchange = {},
@@ -667,7 +667,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancelCP> const &event
     create_trace_and_dispatch(shared_.dispatcher, trace_info, cancel_all_orders_ack);
   } else if (shared_.settings.oms.allow_unsafe_order_ack) {
     auto cancel_all_orders_ack = CancelAllOrdersAck{
-        .stream_id = stream_id_,
+        .stream_id = stream_id(),
         .account = account_.name,
         .order_id = {},
         .exchange = {},
@@ -690,7 +690,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancelCP> const &event
 
 void DropCopy::operator()(Trace<protocol::json::TradeOrderList> const &event) {
   auto &[trace_info, order_list] = event;
-  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id_); };
+  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id()); };
   log::info<2>("order_list={}"sv, order_list);
   for (auto &item : order_list.data.result) {
     log::info<2>("item={}"sv, item);
@@ -706,7 +706,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderStatus> const &event) 
   auto &[trace_info, order_status] = event;
   log::info<2>("order_status={}"sv, order_status);
   log::warn("DEBUG order_status={}"sv, order_status);
-  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id_); };
+  auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id()); };
   if (order_status.header.status == 404) {  // does not exist
     auto order_update = server::oms::OrderUpdate{
         .account = account_.name,
