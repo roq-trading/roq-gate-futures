@@ -117,17 +117,17 @@ DropCopy::DropCopy(Handler &handler, io::Context &context, uint16_t stream_id, A
 
 // server::Stream
 
-void DropCopy::operator()(Trace<Start> const &) {
-  (*connection_).start();
+void DropCopy::operator()(Trace<Start> const &event) {
+  (*connection_)(event);
 }
 
-void DropCopy::operator()(Trace<Stop> const &) {
-  (*connection_).stop();
+void DropCopy::operator()(Trace<Stop> const &event) {
+  (*connection_)(event);
 }
 
 void DropCopy::operator()(Trace<Timer> const &event) {
   auto &[trace_info, timer] = event;
-  if ((*connection_).refresh(trace_info)) {
+  if ((*connection_)(event)) {
     check_request_queue(trace_info);
     if (ready()) {
       check_stale_orders_2(trace_info);
@@ -184,15 +184,14 @@ void DropCopy::operator()(Trace<server::oms::OrderActionBatchRollback> const &) 
   throw server::oms::NotSupported{"not supported"sv};
 }
 
-uint16_t DropCopy::operator()(
+void DropCopy::operator()(
     Trace<CreateOrder> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
   auto message = protocol::json::Encoder::order_place(encode_buffer_, event, order, ref_data, request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id();
 }
 
-uint16_t DropCopy::operator()(
+void DropCopy::operator()(
     Trace<ModifyOrder> const &event,
     server::oms::Order const &order,
     server::oms::RefData const &ref_data,
@@ -201,10 +200,9 @@ uint16_t DropCopy::operator()(
   auto message = protocol::json::Encoder::order_amend(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id();
 }
 
-uint16_t DropCopy::operator()(
+void DropCopy::operator()(
     Trace<CancelOrder> const &event,
     server::oms::Order const &order,
     server::oms::RefData const &ref_data,
@@ -213,10 +211,9 @@ uint16_t DropCopy::operator()(
   auto message = protocol::json::Encoder::order_cancel(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
-  return stream_id();
 }
 
-uint16_t DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
+void DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
   auto helper = [&](auto &symbol) {
     auto message = protocol::json::Encoder::order_cancel_cp(encode_buffer_, event, request_id, ++request_id_, symbol);
     log::debug(R"(message="{}")"sv, message);
@@ -226,7 +223,6 @@ uint16_t DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_v
   } else {
     log::warn("DEBUG *** NO ORDERS ***"sv);
   }
-  return stream_id();
 }
 
 // web::socket::Client::Handler
