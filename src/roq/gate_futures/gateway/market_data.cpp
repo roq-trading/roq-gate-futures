@@ -105,21 +105,6 @@ MarketData::MarketData(Handler &handler, io::Context &context, uint16_t stream_i
 
 // server::Stream
 
-void MarketData::operator()(Trace<Start> const &event) {
-  (*connection_)(event);
-}
-
-void MarketData::operator()(Trace<Stop> const &event) {
-  (*connection_)(event);
-}
-
-void MarketData::operator()(Trace<Timer> const &event) {
-  if ((*connection_)(event)) {
-    if (ready()) {
-    }
-  }
-}
-
 void MarketData::operator()(metrics::Writer &writer) const {
   writer
       // counter
@@ -134,6 +119,21 @@ void MarketData::operator()(metrics::Writer &writer) const {
       .write(profile_.candlesticks, metrics::Type::PROFILE)
       // latency
       .write(latency_.ping, metrics::Type::LATENCY);
+}
+
+void MarketData::operator()(Trace<Start> const &event) {
+  (*connection_)(event);
+}
+
+void MarketData::operator()(Trace<Stop> const &event) {
+  (*connection_)(event);
+}
+
+void MarketData::operator()(Trace<Timer> const &event) {
+  if ((*connection_)(event)) {
+    if (ready()) {
+    }
+  }
 }
 
 void MarketData::operator()(Trace<ConnectionStatus> const &event, std::string_view const &reason) {

@@ -116,6 +116,21 @@ OrderEntry::OrderEntry(Handler &handler, io::Context &context, uint16_t stream_i
 
 // server::Stream
 
+void OrderEntry::operator()(metrics::Writer &writer) const {
+  writer
+      // counter
+      .write(counter_.disconnect, metrics::Type::COUNTER)
+      // profile
+      .write(profile_.accounts, metrics::Type::PROFILE)
+      .write(profile_.accounts_ack, metrics::Type::PROFILE)
+      .write(profile_.positions, metrics::Type::PROFILE)
+      .write(profile_.positions_ack, metrics::Type::PROFILE)
+      .write(profile_.trades, metrics::Type::PROFILE)
+      .write(profile_.trades_ack, metrics::Type::PROFILE)
+      // latency
+      .write(latency_.ping, metrics::Type::LATENCY);
+}
+
 void OrderEntry::operator()(Trace<Start> const &event) {
   (*connection_)(event);
 }
@@ -131,21 +146,6 @@ void OrderEntry::operator()(Trace<Timer> const &event) {
       check_request_queue(trace_info);
     }
   }
-}
-
-void OrderEntry::operator()(metrics::Writer &writer) const {
-  writer
-      // counter
-      .write(counter_.disconnect, metrics::Type::COUNTER)
-      // profile
-      .write(profile_.accounts, metrics::Type::PROFILE)
-      .write(profile_.accounts_ack, metrics::Type::PROFILE)
-      .write(profile_.positions, metrics::Type::PROFILE)
-      .write(profile_.positions_ack, metrics::Type::PROFILE)
-      .write(profile_.trades, metrics::Type::PROFILE)
-      .write(profile_.trades_ack, metrics::Type::PROFILE)
-      // latency
-      .write(latency_.ping, metrics::Type::LATENCY);
 }
 
 void OrderEntry::operator()(Trace<ConnectionStatus> const &event, std::string_view const &reason) {
