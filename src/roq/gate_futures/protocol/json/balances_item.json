@@ -33,6 +33,10 @@
     {
       "name": "change",
       "type": "std/double"
+    },
+    {
+      "name": "contract",
+      "type": "std/string_view"
     }
   ]
 }
