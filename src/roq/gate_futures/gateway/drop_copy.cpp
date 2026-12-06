@@ -551,7 +551,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderBatchPlace> const &eve
       auto &item = order_batch_place.data.result[i];
       if (!item.succeeded) {
         helper(i, item, RequestStatus::REJECTED);
-      } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+      } else if (shared_.settings.app.disable_strict_order_ack) {
         helper(i, item, RequestStatus::ACCEPTED);
       }
     }
@@ -579,7 +579,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderPlace> const &event) {
         .price = NaN,
     };
     create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id);
-  } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+  } else if (shared_.settings.app.disable_strict_order_ack) {
     auto &result = order_place.data.result;
     // note! first ack doesn't contain the actual order (probably just validation)
     if (!std::empty(result.text)) {
@@ -624,7 +624,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderAmend> const &event) {
         .price = NaN,
     };
     create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id);
-  } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+  } else if (shared_.settings.app.disable_strict_order_ack) {
     auto helper = [&](auto &order_update) {
       auto response = server::oms::Response{
           .request_type = RequestType::MODIFY_ORDER,
@@ -666,7 +666,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancel> const &event) 
         .price = NaN,
     };
     create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id);
-  } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+  } else if (shared_.settings.app.disable_strict_order_ack) {
     auto helper = [&](auto &order_update) {
       auto response = server::oms::Response{
           .request_type = RequestType::CANCEL_ORDER,
@@ -711,7 +711,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderCancelCP> const &event
         .strategy_id = {},
     };
     create_trace_and_dispatch(shared_.dispatcher, trace_info, cancel_all_orders_ack);
-  } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+  } else if (shared_.settings.app.disable_strict_order_ack) {
     auto cancel_all_orders_ack = CancelAllOrdersAck{
         .stream_id = stream_id,
         .account = account_.name,
