@@ -39,7 +39,7 @@ std::string_view Encoder::order_batch_place(
       channel,
       event_2,
       batch.request_id);
-  for (auto &item : batch.create_request) {
+  for (auto &item : batch.create) {
     auto &[order, ref_data, create_order, request_id] = item;
     order_ids.emplace_back(create_order.order_id);
     if (!std::empty(buffer) && buffer.back() != '[') {
@@ -125,15 +125,10 @@ std::string_view Encoder::order_batch_place(
   return buffer;
 }
 
-std::string_view Encoder::order_place(
-    std::string &buffer,
-    roq::Trace<CreateOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    uint32_t request_id_2) {
+std::string_view Encoder::order_place(std::string &buffer, roq::Trace<server::oms::Create> const &event, uint32_t request_id_2) {
   buffer.clear();
-  auto &[trace_info, create_order] = event;
+  auto &[trace_info, create] = event;
+  auto &[order, ref_data, create_order, request_id] = create;
   assert(trace_info.origin_create_time_utc.count() > 0);
   auto channel = "futures.order_place"sv;
   auto event_2 = "api"sv;
@@ -225,16 +220,10 @@ std::string_view Encoder::order_place(
   return buffer;
 }
 
-std::string_view Encoder::order_amend(
-    std::string &buffer,
-    roq::Trace<ModifyOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id,
-    uint32_t request_id_2) {
+std::string_view Encoder::order_amend(std::string &buffer, roq::Trace<server::oms::Modify> const &event, uint32_t request_id_2) {
   buffer.clear();
-  auto &[trace_info, modify_order] = event;
+  auto &[trace_info, modify] = event;
+  auto &[order, ref_data, modify_order, request_id, previous_request_id] = modify;
   assert(trace_info.origin_create_time_utc.count() > 0);
   auto const channel = "futures.order_amend"sv;
   auto const event_2 = "api"sv;
@@ -273,16 +262,10 @@ std::string_view Encoder::order_amend(
   return buffer;
 }
 
-std::string_view Encoder::order_cancel(
-    std::string &buffer,
-    roq::Trace<CancelOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &,
-    std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id,
-    uint32_t request_id_2) {
+std::string_view Encoder::order_cancel(std::string &buffer, roq::Trace<server::oms::Cancel> const &event, uint32_t request_id_2) {
   buffer.clear();
-  auto &[trace_info, cancel_order] = event;
+  auto &[trace_info, cancel] = event;
+  auto &[order, ref_data, cancel_order, request_id, previous_request_id] = cancel;
   assert(trace_info.origin_create_time_utc.count() > 0);
   auto const channel = "futures.order_cancel"sv;
   auto const event_2 = "api"sv;

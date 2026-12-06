@@ -11,8 +11,9 @@
 #include "roq/modify_order.hpp"
 
 #include "roq/server/oms/batch.hpp"
-#include "roq/server/oms/order.hpp"
-#include "roq/server/oms/ref_data.hpp"
+#include "roq/server/oms/cancel.hpp"
+#include "roq/server/oms/create.hpp"
+#include "roq/server/oms/modify.hpp"
 
 namespace roq {
 namespace gate_futures {
@@ -23,31 +24,11 @@ struct Encoder final {
   static std::string_view order_batch_place(
       std::string &buffer, roq::Trace<server::oms::Batch> const &, uint32_t request_id_2, std::vector<uint64_t> &order_ids);
 
-  static std::string_view order_place(
-      std::string &buffer,
-      roq::Trace<CreateOrder> const &,
-      server::oms::Order const &,
-      server::oms::RefData const &,
-      std::string_view const &request_id,
-      uint32_t request_id_2);
+  static std::string_view order_place(std::string &buffer, roq::Trace<server::oms::Create> const &, uint32_t request_id_2);
 
-  static std::string_view order_amend(
-      std::string &buffer,
-      roq::Trace<ModifyOrder> const &,
-      server::oms::Order const &,
-      server::oms::RefData const &,
-      std::string_view const &request_id,
-      std::string_view const &previous_request_id,
-      uint32_t request_id_2);
+  static std::string_view order_amend(std::string &buffer, roq::Trace<server::oms::Modify> const &, uint32_t request_id_2);
 
-  static std::string_view order_cancel(
-      std::string &buffer,
-      roq::Trace<CancelOrder> const &,
-      server::oms::Order const &,
-      server::oms::RefData const &,
-      std::string_view const &request_id,
-      std::string_view const &previous_request_id,
-      uint32_t request_id_2);
+  static std::string_view order_cancel(std::string &buffer, roq::Trace<server::oms::Cancel> const &, uint32_t request_id_2);
 
   static std::string_view order_cancel_cp(
       std::string &buffer, roq::Trace<CancelAllOrders> const &, std::string_view const &request_id, uint32_t request_id_2, std::string_view const &symbol);

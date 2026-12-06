@@ -183,31 +183,20 @@ void DropCopy::operator()(Trace<server::oms::Batch> const &event) {
   batch_order_ids_.emplace_back(std::move(order_ids));
 }
 
-void DropCopy::operator()(
-    Trace<CreateOrder> const &event, server::oms::Order const &order, server::oms::RefData const &ref_data, std::string_view const &request_id) {
-  auto message = protocol::json::Encoder::order_place(encode_buffer_, event, order, ref_data, request_id, ++request_id_);
+void DropCopy::operator()(Trace<server::oms::Create> const &event) {
+  auto message = protocol::json::Encoder::order_place(encode_buffer_, event, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
 }
 
-void DropCopy::operator()(
-    Trace<ModifyOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    std::string_view const &previous_request_id) {
-  auto message = protocol::json::Encoder::order_amend(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
+void DropCopy::operator()(Trace<server::oms::Modify> const &event) {
+  auto message = protocol::json::Encoder::order_amend(encode_buffer_, event, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
 }
 
-void DropCopy::operator()(
-    Trace<CancelOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    std::string_view const &previous_request_id) {
-  auto message = protocol::json::Encoder::order_cancel(encode_buffer_, event, order, ref_data, request_id, previous_request_id, ++request_id_);
+void DropCopy::operator()(Trace<server::oms::Cancel> const &event) {
+  auto message = protocol::json::Encoder::order_cancel(encode_buffer_, event, ++request_id_);
   log::debug(R"(message="{}")"sv, message);
   (*connection_).send_text(message);
 }
