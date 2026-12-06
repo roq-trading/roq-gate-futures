@@ -1,0 +1,11 @@
+{
+  "name": "roq/gate_futures/protocol/json/TradeOrderBatchPlaceData",
+  "type": "dictionary",
+  "values": [
+    {
+      "name": "result",
+      "type": "roq/gate_futures/protocol/json/TradeOrderBatchPlaceDataResultItem",
+      "array": "std/span"
+    }
+  ]
+}

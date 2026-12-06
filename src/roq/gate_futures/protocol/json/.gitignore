@@ -48,6 +48,9 @@ trade_message.hpp
 trade_order_amend.hpp
 trade_order_amend_data.hpp
 trade_order_amend_data_result.hpp
+trade_order_batch_place.hpp
+trade_order_batch_place_data.hpp
+trade_order_batch_place_data_result_item.hpp
 trade_order_cancel.hpp
 trade_order_cancel_cp.hpp
 trade_order_cancel_cp_data.hpp
@@ -124,6 +127,9 @@ trade_message.cpp
 trade_order_amend.cpp
 trade_order_amend_data.cpp
 trade_order_amend_data_result.cpp
+trade_order_batch_place.cpp
+trade_order_batch_place_data.cpp
+trade_order_batch_place_data_result_item.cpp
 trade_order_cancel.cpp
 trade_order_cancel_cp.cpp
 trade_order_cancel_cp_data.cpp

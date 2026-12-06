@@ -145,6 +145,7 @@ TEST_CASE("json_order_cancel_cp_error_1", "[json_order_cancel_cp]") {
     void operator()(Trace<protocol::json::TradePositions> const &) override { FAIL(); }
     void operator()(Trace<protocol::json::TradeOrders> const &) override { FAIL(); }
     void operator()(Trace<protocol::json::TradeTrades> const &) override { FAIL(); }
+    void operator()(Trace<protocol::json::TradeOrderBatchPlace> const &) override { FAIL(); }
     void operator()(Trace<protocol::json::TradeOrderPlace> const &) override { FAIL(); }
     void operator()(Trace<protocol::json::TradeOrderAmend> const &) override { FAIL(); }
     void operator()(Trace<protocol::json::TradeOrderCancel> const &) override { FAIL(); }

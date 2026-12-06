@@ -13,24 +13,6 @@ namespace gate_futures {
 namespace protocol {
 namespace json {
 
-// XXX TODO protocol error:
-//
-// R"({)"
-// R"("time":1727318820,)"
-// R"("time_ms":1727318820205,)"
-// R"("conn_id":"c7799af51014ea53",)"
-// R"("trace_id":"4d07b2abbe99cc9656b50d9dc980cb60",)"
-// R"("channel":"",)"
-// R"("event":"",)"
-// R"("error":{)"
-// R"("code":1,)"
-// R"("message":"request message need json scheme")"
-// R"(},)"
-// R"("result":{)"
-// R"("status":"fail")"
-// R"(})"
-// R"(})"
-
 // === HELPERS ===
 
 namespace {
@@ -97,6 +79,11 @@ bool TradeParser::dispatch(
         return true;
       case FUTURES_SYSTEM:
         break;
+      case ORDER_BATCH_PLACE:
+        if (!message_2.ack) {  // first ack is "just" a received by exchange
+          dispatch_helper<TradeOrderBatchPlace>(handler, message, buffer_stack, trace_info);
+        }
+        return true;
     }
   } else {  // subscribe or update do not have "header"
     switch (message_2.event) {
@@ -138,6 +125,7 @@ bool TradeParser::dispatch(
           case ORDER_LIST:
           case ORDER_STATUS:
           case FUTURES_SYSTEM:
+          case ORDER_BATCH_PLACE:
             break;
         }
         break;
@@ -178,6 +166,8 @@ bool TradeParser::dispatch(
           case FUTURES_SYSTEM:
             dispatch_helper<FuturesSystem>(handler, message, buffer_stack, trace_info);
             return true;
+          case ORDER_BATCH_PLACE:
+            break;
         }
         break;
       case API:

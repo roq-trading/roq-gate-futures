@@ -18,6 +18,7 @@
 #include "roq/gate_futures/protocol/json/trade_trades.hpp"
 
 #include "roq/gate_futures/protocol/json/trade_order_amend.hpp"
+#include "roq/gate_futures/protocol/json/trade_order_batch_place.hpp"
 #include "roq/gate_futures/protocol/json/trade_order_cancel.hpp"
 #include "roq/gate_futures/protocol/json/trade_order_cancel_cp.hpp"
 #include "roq/gate_futures/protocol/json/trade_order_place.hpp"
@@ -43,6 +44,7 @@ struct TradeParser final {
     virtual void operator()(Trace<TradeOrders> const &) = 0;
     virtual void operator()(Trace<TradeTrades> const &) = 0;
     //
+    virtual void operator()(Trace<TradeOrderBatchPlace> const &) = 0;
     virtual void operator()(Trace<TradeOrderPlace> const &) = 0;
     virtual void operator()(Trace<TradeOrderAmend> const &) = 0;
     virtual void operator()(Trace<TradeOrderCancel> const &) = 0;

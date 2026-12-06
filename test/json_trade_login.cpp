@@ -45,7 +45,7 @@ TEST_CASE("json_login_failure", "[json_login]") {
                  R"("status":"400",)"
                  R"("channel":"futures.login",)"
                  R"("event":"api",)"
-                 R"("client_id":"178.198.131.37-0xc0be07c008",)"
+                 R"("client_id":"1.2.3.4-0xc0be07c008",)"
                  R"("conn_id":"ba1505e5e03d3f8d",)"
                  R"("conn_trace_id":"543e485b7d4f91cfd125e5ab250b3595",)"
                  R"("trace_id":"5468e0f73b66069ed7d5fcb7a9a25aee",)"

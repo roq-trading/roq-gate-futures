@@ -35,6 +35,7 @@ struct TradeParserTester final : public protocol::json::TradeParser::Handler {
   void operator()(Trace<protocol::json::TradePositions> const &event) override { dispatch(event); }
   void operator()(Trace<protocol::json::TradeOrders> const &event) override { dispatch(event); }
   void operator()(Trace<protocol::json::TradeTrades> const &event) override { dispatch(event); }
+  void operator()(Trace<protocol::json::TradeOrderBatchPlace> const &event) override { dispatch(event); }
   void operator()(Trace<protocol::json::TradeOrderPlace> const &event) override { dispatch(event); }
   void operator()(Trace<protocol::json::TradeOrderAmend> const &event) override { dispatch(event); }
   void operator()(Trace<protocol::json::TradeOrderCancel> const &event) override { dispatch(event); }

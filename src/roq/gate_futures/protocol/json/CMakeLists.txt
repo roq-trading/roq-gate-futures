@@ -53,6 +53,9 @@ set(AUTOGEN_SCHEMAS
     trade_order_amend.json
     trade_order_amend_data.json
     trade_order_amend_data_result.json
+    trade_order_batch_place.json
+    trade_order_batch_place_data.json
+    trade_order_batch_place_data_result_item.json
     trade_order_cancel.json
     trade_order_cancel_cp.json
     trade_order_cancel_cp_data.json

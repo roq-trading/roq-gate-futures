@@ -109,6 +109,7 @@ struct DropCopy final : public Base<DropCopy>, public server::OrderActionStream,
   void operator()(Trace<protocol::json::TradeOrders> const &) override;
   void operator()(Trace<protocol::json::TradeTrades> const &) override;
 
+  void operator()(Trace<protocol::json::TradeOrderBatchPlace> const &) override;
   void operator()(Trace<protocol::json::TradeOrderPlace> const &) override;
   void operator()(Trace<protocol::json::TradeOrderAmend> const &) override;
   void operator()(Trace<protocol::json::TradeOrderCancel> const &) override;
@@ -172,6 +173,7 @@ struct DropCopy final : public Base<DropCopy>, public server::OrderActionStream,
   std::string encode_buffer_;
   std::chrono::nanoseconds next_check_stale_orders_ = {};
   size_t download_stale_orders_counter_ = {};
+  std::deque<std::pair<uint8_t, std::vector<uint64_t>>> batch_order_ids_;
 };
 
 }  // namespace gateway

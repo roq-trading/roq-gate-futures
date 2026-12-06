@@ -86,6 +86,11 @@
       "raw": "futures.system",
       "name": "futures_system",
       "comment": "system"
+    },
+    {
+      "raw": "futures.order_batch_place",
+      "name": "order_batch_place",
+      "comment": "order management"
     }
   ]
 }

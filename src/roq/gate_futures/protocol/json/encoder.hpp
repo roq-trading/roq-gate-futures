@@ -10,6 +10,7 @@
 #include "roq/create_order.hpp"
 #include "roq/modify_order.hpp"
 
+#include "roq/server/oms/batch.hpp"
 #include "roq/server/oms/order.hpp"
 #include "roq/server/oms/ref_data.hpp"
 
@@ -19,6 +20,9 @@ namespace protocol {
 namespace json {
 
 struct Encoder final {
+  static std::string_view order_batch_place(
+      std::string &buffer, roq::Trace<server::oms::Batch> const &, uint32_t request_id_2, std::vector<uint64_t> &order_ids);
+
   static std::string_view order_place(
       std::string &buffer,
       roq::Trace<CreateOrder> const &,

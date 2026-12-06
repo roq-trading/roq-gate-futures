@@ -76,6 +76,7 @@ bool Parser::dispatch(
         case ORDER_CANCEL_CP:
         case ORDER_LIST:
         case ORDER_STATUS:
+        case ORDER_BATCH_PLACE:
           log::fatal("Unexpected"sv);
         case FUTURES_SYSTEM:
           dispatch_helper<FuturesSystem>(handler, message, buffer_stack, trace_info);

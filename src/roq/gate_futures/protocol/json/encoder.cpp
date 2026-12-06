@@ -17,6 +17,114 @@ namespace gate_futures {
 namespace protocol {
 namespace json {
 
+std::string_view Encoder::order_batch_place(
+    std::string &buffer, roq::Trace<server::oms::Batch> const &event, uint32_t request_id_2, std::vector<uint64_t> &order_ids) {
+  buffer.clear();
+  auto &[trace_info, batch] = event;
+  assert(trace_info.origin_create_time_utc.count() > 0);
+  auto channel = "futures.order_batch_place"sv;
+  auto event_2 = "api"sv;
+  fmt::format_to(
+      std::back_inserter(buffer),
+      R"({{)"
+      R"("id":{},)"
+      R"("time":{},)"
+      R"("channel":"{}",)"
+      R"("event":"{}",)"
+      R"("payload":{{)"
+      R"("req_id":"{}",)"
+      R"("req_param":[)"sv,
+      request_id_2,
+      trace_info.origin_create_time_utc.count(),
+      channel,
+      event_2,
+      batch.request_id);
+  for (auto &item : batch.create_request) {
+    auto &[order, ref_data, create_order, request_id] = item;
+    order_ids.emplace_back(create_order.order_id);
+    if (!std::empty(buffer) && buffer.back() != '[') {
+      fmt::format_to(std::back_inserter(buffer), R"(,)"sv);
+    }
+    auto sign = utils::sign(create_order.side);
+    auto quantity = sign * create_order.quantity;
+    auto price = [&]() {
+      if (create_order.order_type == OrderType::MARKET) {
+        return 0.0;
+      }
+      if (std::isnan(create_order.price)) {
+        return 0.0;
+      }
+      return create_order.price;
+    }();
+    auto reduce_only = create_order.execution_instructions.has(ExecutionInstruction::DO_NOT_INCREASE);
+    auto tif = [&]() -> std::string_view {
+      if (create_order.order_type == OrderType::MARKET) {
+        return "ioc"sv;
+      }
+      if (create_order.execution_instructions.has(ExecutionInstruction::PARTICIPATE_DO_NOT_INITIATE)) {
+        return "poc"sv;
+      }
+      switch (create_order.time_in_force) {
+        using enum TimeInForce;
+        case UNDEFINED:
+          break;
+        case GFD:
+          break;
+        case GTC:
+          return "gtc"sv;
+        case OPG:
+          break;
+        case IOC:
+          return "ioc"sv;
+        case FOK:
+          return "fok"sv;
+        case GTX:
+          break;
+        case GTD:
+          break;
+        case AT_THE_CLOSE:
+          break;
+        case GOOD_THROUGH_CROSSING:
+          break;
+        case AT_CROSSING:
+          break;
+        case GOOD_FOR_TIME:
+          break;
+        case GFA:
+          break;
+        case GFM:
+          break;
+      }
+      throw server::oms::NotSupported{"not supported"sv};
+    }();
+    fmt::format_to(
+        std::back_inserter(buffer),
+        R"({{)"
+        R"("contract":"{}",)"
+        R"("size":{},)"
+        R"("iceberg":0,)"
+        R"("price":"{}",)"
+        R"("close":false,)"
+        R"("reduce_only":{},)"
+        R"("tif":"{}",)"
+        R"("text":"t-{}")"
+        // R"("stp_act":"cn")"  // XXX make flag
+        R"(}})"sv,
+        order.symbol,
+        Decimal{quantity, ref_data.quantity.precision},
+        Decimal{price, ref_data.price.precision},
+        reduce_only,
+        tif,
+        request_id);
+  }
+  fmt::format_to(
+      std::back_inserter(buffer),
+      R"(])"
+      R"(}})"
+      R"(}})"sv);
+  return buffer;
+}
+
 std::string_view Encoder::order_place(
     std::string &buffer,
     roq::Trace<CreateOrder> const &event,

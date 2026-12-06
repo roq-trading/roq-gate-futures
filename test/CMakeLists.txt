@@ -8,6 +8,7 @@ set(SOURCES
     json_currencies_ack.cpp
     json_futures_system.cpp
     json_message.cpp
+    json_order_batch_place.cpp
     json_order_book_ack.cpp
     json_order_book_update.cpp
     json_positions.cpp

@@ -30,9 +30,10 @@ namespace {
 auto const NAME = "ex"sv;
 
 auto const SUPPORTS = Mask{
+    SupportType::ORDER_ACK,
+    SupportType::BATCH_ORDER,
     SupportType::CREATE_ORDER,
     SupportType::CANCEL_ORDER,
-    SupportType::ORDER_ACK,
     SupportType::ORDER,
     SupportType::TRADE,
     SupportType::POSITION,
@@ -172,8 +173,14 @@ void DropCopy::operator()(Trace<ConnectionStatus> const &event, std::string_view
 
 // server::OrderActionStream
 
-void DropCopy::operator()(Trace<server::oms::Batch> const &) {
-  throw server::oms::NotSupported{"not supported"sv};
+void DropCopy::operator()(Trace<server::oms::Batch> const &event) {
+  auto &[trace_info, batch] = event;
+  std::pair<uint8_t, std::vector<uint64_t>> order_ids;
+  order_ids.first = batch.user_id;
+  auto message = protocol::json::Encoder::order_batch_place(encode_buffer_, event, ++request_id_, order_ids.second);
+  log::debug(R"(message="{}")"sv, message);
+  (*connection_).send_text(message);
+  batch_order_ids_.emplace_back(std::move(order_ids));
 }
 
 void DropCopy::operator()(
@@ -230,6 +237,7 @@ void DropCopy::operator()(Trace<web::socket::Disconnected> const &event) {
   logon_timeout_ = {};
   next_ping_ = {};
   download_stale_orders_counter_ = {};
+  batch_order_ids_.clear();
 }
 
 void DropCopy::operator()(Trace<web::socket::Ready> const &event) {
@@ -380,6 +388,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeSubscribe> const &event) {
     case ORDER_LIST:
     case ORDER_STATUS:
     case FUTURES_SYSTEM:
+    case ORDER_BATCH_PLACE:
       break;
   }
 }
@@ -501,6 +510,55 @@ void DropCopy::operator()(Trace<protocol::json::TradeTrades> const &event) {
     };
     create_trace_and_dispatch(shared_.dispatcher, trace_info, trade_update, true, SOURCE_NONE);
   }
+}
+
+void DropCopy::operator()(Trace<protocol::json::TradeOrderBatchPlace> const &event) {
+  auto &[trace_info, order_batch_place] = event;
+  if (std::empty(batch_order_ids_)) {
+    log::fatal("Unexpected"sv);
+  }
+  auto &[user_id, order_ids] = batch_order_ids_.front();
+  if (std::size(order_ids) != std::size(order_batch_place.data.result)) {
+    log::fatal("Unexpected: {}/{}"sv, std::size(order_ids), std::size(order_batch_place.data.result));
+  }
+  auto helper = [&](size_t index, auto &item, auto status) {
+    auto order_id = order_ids[index];
+    auto external_order_id = [&]() -> std::string {
+      if (item.id) {
+        return fmt::format("{}"sv, item.id);  // alloc
+      }
+      return {};
+    }();
+    auto client_order_id = get_client_order_id(item.text);
+    auto response = server::oms::Response{
+        .request_type = RequestType::CREATE_ORDER,
+        .origin = Origin::EXCHANGE,
+        .request_status = status,
+        .error = {},
+        .text = item.label,
+        .version = 1,
+        .request_id = {},
+        .external_trace_id = {},
+        .external_order_id = external_order_id,
+        .client_order_id = client_order_id,
+        .quantity = NaN,
+        .price = NaN,
+    };
+    create_trace_and_dispatch(shared_.dispatcher, trace_info, response, stream_id, user_id, order_id);
+  };
+  if (order_batch_place.header.status == 200) {
+    for (size_t i = 0; i < std::size(order_batch_place.data.result); ++i) {
+      auto &item = order_batch_place.data.result[i];
+      if (!item.succeeded) {
+        helper(i, item, RequestStatus::REJECTED);
+      } else if (shared_.settings.oms.allow_unsafe_order_ack) {
+        helper(i, item, RequestStatus::ACCEPTED);
+      }
+    }
+  } else {
+    // XXX FIXME TODO how to trigger?
+  }
+  batch_order_ids_.pop_front();
 }
 
 void DropCopy::operator()(Trace<protocol::json::TradeOrderPlace> const &event) {
