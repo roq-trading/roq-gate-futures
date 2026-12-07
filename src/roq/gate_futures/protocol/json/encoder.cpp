@@ -293,9 +293,10 @@ std::string_view Encoder::order_cancel(std::string &buffer, roq::Trace<server::o
 }
 
 std::string_view Encoder::order_cancel_cp(
-    std::string &buffer, roq::Trace<CancelAllOrders> const &event, std::string_view const &request_id, uint32_t request_id_2, std::string_view const &symbol) {
+    std::string &buffer, roq::Trace<server::oms::CancelAll> const &event, uint32_t request_id_2, std::string_view const &symbol) {
   buffer.clear();
-  auto &[trace_info, cancel_all_orders] = event;
+  auto &[trace_info, cancel_all] = event;
+  auto &[cancel_all_orders, request_id] = cancel_all;
   assert(trace_info.origin_create_time_utc.count() > 0);
   auto const channel = "futures.order_cancel_cp"sv;
   auto const event_2 = "api"sv;

@@ -13,6 +13,7 @@
 
 #include "roq/server/oms/batch.hpp"
 #include "roq/server/oms/cancel.hpp"
+#include "roq/server/oms/cancel_all.hpp"
 #include "roq/server/oms/create.hpp"
 #include "roq/server/oms/modify.hpp"
 
@@ -32,7 +33,7 @@ struct Encoder final {
   static std::string_view order_cancel(std::string &buffer, roq::Trace<server::oms::Cancel> const &, uint32_t request_id_2);
 
   static std::string_view order_cancel_cp(
-      std::string &buffer, roq::Trace<CancelAllOrders> const &, std::string_view const &request_id, uint32_t request_id_2, std::string_view const &symbol);
+      std::string &buffer, roq::Trace<server::oms::CancelAll> const &, uint32_t request_id_2, std::string_view const &symbol);
 };
 
 }  // namespace json

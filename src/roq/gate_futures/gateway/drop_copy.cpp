@@ -201,9 +201,9 @@ void DropCopy::operator()(Trace<server::oms::Cancel> const &event) {
   (*connection_).send_text(message);
 }
 
-void DropCopy::operator()(Trace<CancelAllOrders> const &event, std::string_view const &request_id) {
+void DropCopy::operator()(Trace<server::oms::CancelAll> const &event) {
   auto helper = [&](auto &symbol) {
-    auto message = protocol::json::Encoder::order_cancel_cp(encode_buffer_, event, request_id, ++request_id_, symbol);
+    auto message = protocol::json::Encoder::order_cancel_cp(encode_buffer_, event, ++request_id_, symbol);
     log::debug(R"(message="{}")"sv, message);
     (*connection_).send_text(message);
   };
