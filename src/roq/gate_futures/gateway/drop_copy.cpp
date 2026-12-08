@@ -209,7 +209,7 @@ void DropCopy::operator()(Trace<server::oms::CancelAll> const &event) {
   };
   if (shared_.dispatcher.get_all_order_symbols(helper, account_.name)) {
   } else {
-    log::warn("DEBUG *** NO ORDERS ***"sv);
+    log::warn("*** NO ORDERS ***"sv);
   }
 }
 
@@ -637,7 +637,7 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderAmend> const &event) {
 
 void DropCopy::operator()(Trace<protocol::json::TradeOrderCancel> const &event) {
   auto &[trace_info, order_cancel] = event;
-  log::warn("DEBUG order_cancel={}"sv, order_cancel);
+  log::info<2>("order_cancel={}"sv, order_cancel);
   auto &header = order_cancel.header;
   if (header.status != 200) {
     auto response = server::oms::Response{
@@ -740,7 +740,6 @@ void DropCopy::operator()(Trace<protocol::json::TradeOrderList> const &event) {
 void DropCopy::operator()(Trace<protocol::json::TradeOrderStatus> const &event) {
   auto &[trace_info, order_status] = event;
   log::info<2>("order_status={}"sv, order_status);
-  log::warn("DEBUG order_status={}"sv, order_status);
   auto helper = [&](auto &order_update) { create_trace_and_dispatch(shared_.dispatcher, trace_info, order_update, stream_id); };
   if (order_status.header.status == 404) {  // does not exist
     auto order_update = server::oms::OrderUpdate{
@@ -1038,7 +1037,6 @@ void DropCopy::get_single_order_status(
       R"(}})"sv);
   auto message = encode_buffer_;
   log::debug(R"(message="{}")"sv, message);
-  log::warn(R"(DEBUG message="{}")"sv, message);
   (*connection_).send_text(message);
 }
 
